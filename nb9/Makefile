@@ -2,7 +2,7 @@ obj-m := nb9_driver.o
 
 nb9_driver-y := main.o mem.o hwbp.o hide.o gyro.o touch.o
 
-KDIR ?= $(abspath $(CURDIR)/../..)
+KDIR ?= $(abspath $(CURDIR)/../../kernel)
 OUT  ?= $(KDIR)
 CLANG_DIR ?= $(KDIR)/clang-r596125
 

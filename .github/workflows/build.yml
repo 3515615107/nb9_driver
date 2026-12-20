@@ -1,0 +1,93 @@
+name: Build nb9_driver
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build nb9_driver.ko
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPILERCHECK: "string:clang-r596125-15071444"
+      CCACHE_MAXSIZE: "3G"
+    steps:
+      - name: Checkout nb9_driver
+        uses: actions/checkout@v4
+        with:
+          path: nb9_driver
+
+      - name: Checkout kernel source
+        uses: actions/checkout@v4
+        with:
+          repository: 3515615107/android_kernel_oneplus_sm8250
+          ref: lineage-24.0
+          path: kernel
+          submodules: recursive
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          sudo apt-get clean
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            bc bison build-essential ccache cpio device-tree-compiler flex gawk \
+            kmod libelf-dev libncurses-dev libssl-dev lz4 patch perl \
+            python3 rsync unzip xz-utils zip zstd
+
+      - name: Download clang-r596125 toolchain
+        run: |
+          set -euo pipefail
+          mkdir -p kernel/clang-r596125
+          MIRROR_URL="https://github.com/3515615107/clang-r596125/releases/download/clang-r596125-15071444/clang-r596125.tar.gz"
+          UPSTREAM_URL="https://github.com/bachnxuan/aosp_clang_mirror/releases/download/clang-r596125-15071444/clang-r596125.tar.gz"
+          if ! curl -fSL --retry 3 "$MIRROR_URL" | tar -xzf - -C kernel/clang-r596125; then
+            echo "Personal mirror unavailable, falling back to upstream mirror..."
+            rm -rf kernel/clang-r596125
+            mkdir -p kernel/clang-r596125
+            curl -fSL --retry 3 "$UPSTREAM_URL" | tar -xzf - -C kernel/clang-r596125
+          fi
+          kernel/clang-r596125/bin/clang --version | head -n 1
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: .ccache
+          key: nb9-ccache-${{ runner.os }}-clang-r596125-${{ github.run_id }}
+          restore-keys: |
+            nb9-ccache-${{ runner.os }}-clang-r596125-
+
+      - name: Build kernel for module ABI
+        run: bash kernel/scripts/ci/build_kernel.sh
+
+      - name: Build nb9_driver.ko
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          cd nb9_driver/nb9
+          make KDIR="$GITHUB_WORKSPACE/kernel" CLANG_DIR="$GITHUB_WORKSPACE/kernel/clang-r596125"
+          cp nb9_driver.ko "$GITHUB_WORKSPACE/artifacts/nb9_driver.ko"
+          ls -lh "$GITHUB_WORKSPACE/artifacts/nb9_driver.ko"
+          sha256sum "$GITHUB_WORKSPACE/artifacts/nb9_driver.ko"
+
+      - name: Upload nb9_driver.ko
+        uses: actions/upload-artifact@v4
+        with:
+          name: nb9_driver
+          path: artifacts/nb9_driver.ko
+          if-no-files-found: error

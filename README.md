@@ -67,6 +67,10 @@
 
 ## 3. 编译
 
+GitHub Actions 中运行 **Build nb9_driver** 工作流即可一键编译并上传 `nb9_driver.ko` 产物。
+
+本地编译：
+
 ```sh
 cd ./nb9
 export PATH="$HOME/clang-r596125/bin:$PATH"
