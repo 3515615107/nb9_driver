@@ -1,0 +1,10 @@
+*.o
+*.ko
+*.cmd
+*.mod.c
+*.mod
+.tmp_versions/
+modules.order
+Module.symvers
+nb9/test/nb9_probe
+out/
